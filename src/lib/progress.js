@@ -2,14 +2,22 @@ import { mondayOf, toDateKey } from './volume.js';
 import { addDays } from './cardio.js';
 import { PLAN, PLAN_WEEKS } from '../data/cardioPlan.js';
 
-// Progress tab engine: plan-week math, plan matching, weekly summaries and
-// flat-metric flags for the 12-week treadmill plan. Pure — state slices plus a
-// reference date in, plain data out. No DOM.
+// Progress tab engine: plan-week sequencing, plan matching, weekly summaries
+// and flat-metric flags for the 12-week treadmill plan. Pure — state slices
+// plus a reference date in, plain data out. No DOM.
+//
+// Plan weeks move on by completion, like the lift rotation, not by the
+// calendar: finish a week (all planned sessions, or all but one) and the next
+// Monday starts the next plan week; fall short and the week repeats. Two
+// empty weeks in a row step back one plan week to ease in.
 //
 // A flag means "change one thing", never "start a new plan". Every rule stays
 // quiet until it has enough data.
 
 export { PLAN_WEEKS };
+
+// A week moves on with at most this many planned sessions missed.
+export const ADVANCE_SLACK = 1;
 
 const keyOf = (date) => (typeof date === 'string' ? date.slice(0, 10) : toDateKey(date));
 
@@ -22,24 +30,67 @@ function daysBetween(a, b) {
 
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-// 0 before the plan starts, 1–12 inside it, 13+ after it.
-export function planWeekFor(date, planStartWeek) {
-  const key = keyOf(date);
-  if (key < planStartWeek) return 0;
-  return Math.floor(daysBetween(planStartWeek, key) / 7) + 1;
-}
-
 export function plannedFor(planWeek) {
   return PLAN.find((w) => w.week === planWeek) || null;
 }
 
-// The plan entry that applies to the Mon-anchored week starting `weekStart`.
-// Week 0 (baseline) applies only to the week right before the plan starts;
-// older pre-plan weeks (e.g. legacy cardio) have no plan.
-export function planEntryForWeek(weekStart, planStartWeek) {
-  const pw = planWeekFor(weekStart, planStartWeek);
-  if (pw === 0 && weekStart !== addDays(planStartWeek, -7)) return null;
-  return plannedFor(pw);
+// Map of Monday week key → { planWeek, reason } from the baseline week (the
+// week before planStartWeek) through the week containing `today`. Weeks
+// before the baseline are absent (no plan). reason.kind is 'baseline',
+// 'start', 'advance', 'repeat', 'back' or 'complete'.
+export function planSchedule(progress, today = new Date()) {
+  const start = progress.planStartWeek;
+  const current = mondayOf(keyOf(today));
+  const out = new Map();
+  const baseline = addDays(start, -7);
+  if (baseline <= current) out.set(baseline, { planWeek: 0, reason: { kind: 'baseline' } });
+
+  let planWeek = 1;
+  let reason = { kind: 'start' };
+  let emptyRun = 0;
+  for (let week = start; week <= current; week = addDays(week, 7)) {
+    out.set(week, { planWeek, reason });
+    if (week === current || planWeek > PLAN_WEEKS) continue;
+
+    const logged = sessionsInWeek(progress.sessions, week);
+    const required = matchPlan(plannedFor(planWeek).sessions, logged).filter((p) => !p.optional);
+    const done = required.filter((p) => p.done).length;
+    const planned = required.length;
+    const from = planWeek;
+    emptyRun = logged.length === 0 ? emptyRun + 1 : 0;
+
+    if (done >= planned - ADVANCE_SLACK) {
+      planWeek += 1;
+      reason = { kind: planWeek > PLAN_WEEKS ? 'complete' : 'advance', from, done, planned };
+    } else if (emptyRun >= 2 && planWeek > 1) {
+      planWeek -= 1;
+      emptyRun = 0;
+      reason = { kind: 'back', from };
+    } else {
+      reason = { kind: 'repeat', from, done, planned };
+    }
+  }
+  return out;
+}
+
+// One line on why this week is the plan week it is.
+export function scheduleNote(reason) {
+  if (!reason) return null;
+  switch (reason.kind) {
+    case 'advance':
+      return { action: 'up', text: `↑ On to week ${reason.from + 1}. You finished week ${reason.from} (${reason.done}/${reason.planned}).` };
+    case 'repeat':
+      return {
+        action: 'hold',
+        text: `→ Repeating week ${reason.from}. Last week was ${reason.done}/${reason.planned}; a week moves on at ${reason.planned - ADVANCE_SLACK}/${reason.planned} or better, so the next step never outruns you.`
+      };
+    case 'back':
+      return { action: 'down', text: `↓ Back to week ${reason.from - 1}. Two weeks with nothing logged — one week back to ease in.` };
+    case 'complete':
+      return { action: 'up', text: `⤒ You finished all ${PLAN_WEEKS} weeks.` };
+    default:
+      return null;
+  }
 }
 
 export function sessionsInWeek(sessions, weekStartMonday) {
@@ -77,10 +128,10 @@ function latestInWeek(entries, weekStart) {
 const moodDelta = (s) =>
   typeof s.moodBefore === 'number' && typeof s.moodAfter === 'number' ? s.moodAfter - s.moodBefore : null;
 
-export function weekSummary(progress, bodyweight, weekStart) {
-  const planStart = progress.planStartWeek;
-  const planWeek = planWeekFor(weekStart, planStart);
-  const entry = planEntryForWeek(weekStart, planStart);
+export function weekSummary(progress, bodyweight, weekStart, schedule = planSchedule(progress, weekStart)) {
+  const sched = schedule.get(weekStart);
+  const planWeek = sched ? sched.planWeek : 0;
+  const entry = sched ? plannedFor(planWeek) : null;
   const sessions = sessionsInWeek(progress.sessions, weekStart);
   const slots = matchPlan(entry?.sessions, sessions);
 
@@ -114,8 +165,9 @@ export function allWeeks(progress, bodyweight, today = new Date()) {
   let week = dates.length ? mondayOf(dates[0]) : current;
   if (week > current) week = current;
   const out = [];
+  const schedule = planSchedule(progress, current);
   while (week <= current) {
-    out.push(weekSummary(progress, bodyweight, week));
+    out.push(weekSummary(progress, bodyweight, week, schedule));
     week = addDays(week, 7);
   }
   return out.reverse();
@@ -123,11 +175,21 @@ export function allWeeks(progress, bodyweight, today = new Date()) {
 
 const KEEP = 'Keep the plan.';
 
+// ACSM walking oxygen cost, ml/kg/min: 0.1·v + 1.8·v·grade + 3.5 (v in m/min).
+export function walkCost(s) {
+  const v = s.speedMph * 26.82;
+  return 0.1 * v + 1.8 * v * ((s.inclinePct || 0) / 100) + 3.5;
+}
+
+const avgSetting = (list) =>
+  `${avg(list.map((s) => s.speedMph)).toFixed(1)} mph @ ${(Math.round(avg(list.map((s) => s.inclinePct || 0)) * 2) / 2)}%`;
+
 export function flatFlags(progress, bodyweight, today = new Date()) {
   const flags = [];
   const todayKey = keyOf(today);
   const thisWeek = mondayOf(todayKey);
   const wk = (n) => addDays(thisWeek, -7 * n); // n weeks back
+  const schedule = planSchedule(progress, todayKey);
 
   // Waist: latest reading vs the earliest reading 21–35 days before it.
   const waist = (progress.waist || []).slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -146,8 +208,10 @@ export function flatFlags(progress, bodyweight, today = new Date()) {
     }
   }
 
-  // Easy pace: easy sessions at RPE ≤ 5 with a speed. This week + last week vs
-  // the two weeks before that.
+  // Easy workload: easy sessions at RPE ≤ 5 with a speed. The easy ladder
+  // raises speed or incline, so compare walking cost (ACSM walking equation,
+  // ml/kg/min) rather than speed alone. This week + last week vs the two weeks
+  // before that.
   const easyIn = (weeks) =>
     (progress.sessions || []).filter(
       (s) => s.type === 'easy' && s.rpe <= 5 && s.speedMph > 0 && weeks.includes(mondayOf(s.date))
@@ -155,12 +219,10 @@ export function flatFlags(progress, bodyweight, today = new Date()) {
   const recent = easyIn([wk(0), wk(1)]);
   const prior = easyIn([wk(3), wk(2)]);
   if (recent.length >= 2 && prior.length >= 2) {
-    const r = avg(recent.map((s) => s.speedMph));
-    const p = avg(prior.map((s) => s.speedMph));
-    if (!(r > p)) {
+    if (!(avg(recent.map(walkCost)) > avg(prior.map(walkCost)))) {
       flags.push({
         metric: 'easyPace',
-        message: `Easy pace hasn't picked up over the last 4 weeks (${p.toFixed(1)} → ${r.toFixed(1)} mph at RPE ≤ 5). Change one thing: add 0.1–0.2 mph on easy days if RPE stays at 4–5, or add 1% incline. ${KEEP}`
+        message: `Easy days haven't got harder in 4 weeks (${avgSetting(prior)} → ${avgSetting(recent)}). They only step up when they come in at RPE 4, or 5 twice running, so they're running hot. Change one thing: keep easy days off the day after a hard session, or get an extra hour of sleep the night before. ${KEEP}`
       });
     }
   }
@@ -181,7 +243,7 @@ export function flatFlags(progress, bodyweight, today = new Date()) {
   }
 
   // Mood: last 3 completed weeks.
-  const moodWeeks = [wk(1), wk(2), wk(3)].map((w) => weekSummary(progress, bodyweight, w));
+  const moodWeeks = [wk(1), wk(2), wk(3)].map((w) => weekSummary(progress, bodyweight, w, schedule));
   const rated = moodWeeks.reduce((a, w) => a + w.moodRated, 0);
   const weekly = moodWeeks.filter((w) => w.avgMoodDelta !== null).map((w) => w.avgMoodDelta);
   if (rated >= 4 && avg(weekly) <= 0) {
@@ -192,7 +254,7 @@ export function flatFlags(progress, bodyweight, today = new Date()) {
   }
 
   // Adherence: the last 2 completed weeks each short by 2+ planned sessions.
-  const adh = [wk(1), wk(2)].map((w) => weekSummary(progress, bodyweight, w));
+  const adh = [wk(1), wk(2)].map((w) => weekSummary(progress, bodyweight, w, schedule));
   if (adh.every((w) => w.planned > 0 && w.done < w.planned - 1)) {
     flags.push({
       metric: 'adherence',

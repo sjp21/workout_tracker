@@ -3,7 +3,7 @@ import { calculateTargets, totalsForDay, todayKey } from '../lib/nutrition.js';
 import { weeklyVolume, volumeStatus, mondayOf } from '../lib/volume.js';
 import { ctx } from './ctx.js';
 import { thisWeekStatus } from './progress.js';
-import { PLAN_WEEKS } from '../data/cardioPlan.js';
+import { PLAN_WEEKS, typeLabel } from '../data/cardioPlan.js';
 
 export function renderToday({ goTrain, goFuel, goProgress }) {
   const view = document.getElementById('todayView');
@@ -115,21 +115,23 @@ function renderTrainingCard() {
   `;
 }
 
-// Progress card: where the 12-week cardio plan stands this week and what's
-// next. Logging lives on the Progress tab.
+// Progress card: where the cardio plan stands this week and the next session
+// with its prescribed speeds. Logging lives on the Progress tab.
 function renderProgressCard() {
   const st = thisWeekStatus();
   const head = st.planWeek === 0 ? 'Baseline' : st.planWeek > PLAN_WEEKS ? 'Plan complete' : `Week ${st.planWeek}`;
   const stat = st.planned ? `${st.done}<span class="unit">/ ${st.planned} done this week</span>` : '';
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const next = st.next?.rx ? `${typeLabel(st.next.type)} · ${st.next.rx.summary}` : '';
   return `
     <div class="today-card">
       <div class="tc-head">
         <div class="tc-title">Progress</div>
-        <div class="tc-sub">${head} · cardio plan</div>
+        <div class="tc-sub">${head} · treadmill plan</div>
       </div>
       ${stat ? `<div class="tc-stat">${stat}</div>` : ''}
-      ${st.next ? `<div class="tc-body" style="margin-top:8px;">Next: ${st.next.target.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</div>` : ''}
-      <button class="tc-action primary" data-action="goProgress">Open Progress →</button>
+      ${next ? `<div class="tc-body" style="margin-top:8px;">Next: ${esc(next)}</div>` : ''}
+      <button class="tc-action primary" data-action="goProgress">${next ? 'Start cardio' : 'Open Progress'} →</button>
     </div>
   `;
 }

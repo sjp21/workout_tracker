@@ -1,55 +1,42 @@
-// 12-week treadmill ramp-up plan as data. Week 1 starts on
-// progress.planStartWeek (Monday 2026-11-30); week 0 is the baseline week
-// before it. `type` drives plan matching in src/lib/progress.js, `target` is
-// the text shown in the Progress tab, `minutes` and `intervals` prefill the log
-// form. Optional sessions never count toward a week's planned total.
+// 12-week treadmill ramp-up plan as data — the cardio equivalent of PROGRAM.
+// The plan fixes the *structure* of each session (minutes, reps, work/rest
+// lengths); the speeds and inclines come from src/lib/cardioRx.js, which sets
+// them from what you actually ran last time, the way progression.js sets
+// dumbbell weights.
+//
+// Plan weeks advance when you finish a week (see planSchedule in
+// src/lib/progress.js), not by the calendar. Week 0 is the baseline week right
+// before progress.planStartWeek. Optional sessions never count toward a week's
+// planned total.
 
-const EASY_WALK = 'Incline walk 3.3 mph @ 8% · RPE 4–5 · full sentences';
-const EASY_ANY = 'Incline walk 3.2–3.5 mph @ 8–10%, or easy jog 5.0–5.5 mph @ 1% · RPE 4–5';
-const MILE_TEST = '5 min walk 3.0 mph → 1 mile at 3.5% incline from 6.0 mph → 10 min walk 3.3 mph @ 8%';
+const easy = (minutes) => ({ type: 'easy', minutes });
 
-const easy = (minutes, target = EASY_ANY) => ({ type: 'easy', minutes, target });
-
-const runwalk = (jogMin) => ({
-  type: 'runwalk',
-  minutes: 10 + 6 * (jogMin + 1),
-  intervals: 6,
-  target: `5 min walk → 6 × (${jogMin} min jog 5.5 mph @ 1% / 1 min walk 3.0) → 5 min walk`
-});
-
-const hiit = (reps) => ({
-  type: 'hiit',
-  minutes: 10 + reps * 3,
+// warm/cool are walking minutes either side of the interval block.
+const intervals = (type, reps, workSec, restSec, warm = 5, cool = 5) => ({
+  type,
   intervals: reps,
-  target: `5 min walk → ${reps} × (1 min hard, RPE 8 / 2 min walk 3.0) → 5 min walk`
+  workSec,
+  restSec,
+  warm,
+  cool,
+  minutes: Math.round(warm + cool + (reps * (workSec + restSec)) / 60)
 });
 
-const fourByFour = () => ({
-  type: 'fourByFour',
-  minutes: 43,
-  intervals: 4,
-  target: '10 min easy → 4 × (4 min hard, RPE 8 / 3 min easy walk) → 5 min walk'
-});
-
-const short = () => ({
-  type: 'short',
-  minutes: 26,
-  intervals: 8,
-  optional: true,
-  target: '5 min walk → 8 × (30 s fast, RPE 8–9 / 90 s walk) → 5 min walk'
-});
-
-const test = (label) => ({ type: 'test', minutes: 30, target: `${label}: ${MILE_TEST}` });
+const runwalk = (jogMin) => intervals('runwalk', 6, jogMin * 60, 60);
+const hiit = (reps) => intervals('hiit', reps, 60, 120);
+const fourByFour = () => intervals('fourByFour', 4, 240, 180, 10, 5);
+const short = () => ({ ...intervals('short', 8, 30, 90), optional: true });
+const test = (label) => ({ type: 'test', minutes: 30, label });
 
 export const PLAN = [
   { week: 0, phase: 'Baseline', sessions: [test('Baseline mile')] },
-  { week: 1, phase: 'Base', sessions: [easy(25, EASY_WALK), runwalk(2), easy(30, EASY_WALK)] },
-  { week: 2, phase: 'Base', sessions: [easy(30, EASY_WALK), runwalk(2.5), easy(30, EASY_WALK)] },
-  { week: 3, phase: 'Base', sessions: [easy(35, EASY_WALK), runwalk(3), easy(35, EASY_WALK)] },
+  { week: 1, phase: 'Base', sessions: [easy(25), runwalk(2), easy(30)] },
+  { week: 2, phase: 'Base', sessions: [easy(30), runwalk(2.5), easy(30)] },
+  { week: 3, phase: 'Base', sessions: [easy(35), runwalk(3), easy(35)] },
   { week: 4, phase: 'Build', sessions: [easy(30), hiit(6), easy(30)] },
   { week: 5, phase: 'Build', sessions: [easy(35), hiit(7), easy(35)] },
   { week: 6, phase: 'Build', sessions: [easy(35), hiit(8), test('Mile retest')] },
-  { week: 7, phase: 'Build (recovery)', sessions: [easy(30), hiit(5), easy(30)] },
+  { week: 7, phase: 'Build (recovery)', recovery: true, sessions: [easy(30), hiit(5), easy(30)] },
   { week: 8, phase: 'Develop', sessions: [easy(35), fourByFour(), easy(35)] },
   { week: 9, phase: 'Develop', sessions: [easy(40), fourByFour(), easy(40), short()] },
   { week: 10, phase: 'Develop', sessions: [easy(40), fourByFour(), easy(45), short()] },
@@ -60,9 +47,13 @@ export const PLAN = [
 export const PLAN_WEEKS = 12;
 
 export const INTENSITY_GUIDE = {
-  easy: 'RPE 4–5. Full sentences. Incline walk 3.2–3.5 mph @ 8–10%, or easy jog 5.0–5.5 mph @ 1%.',
-  hard: 'RPE 8. A few words at a time. ~7.0–7.5 mph @ 1%, or hill walk 4.0 mph @ 12%.'
+  easy: 'RPE 4–5. You can speak full sentences.',
+  jog: 'Run-walk jogs: RPE ~6. Short sentences.',
+  hard: 'Hard bouts: RPE 8. A few words at a time.'
 };
+
+// Target session RPE per type: what the engine steers toward.
+export const TARGET_RPE = { easy: 5, runwalk: 6, hiit: 8, fourByFour: 8, short: 8, test: 9 };
 
 // Display labels for session types, in log-form order.
 export const SESSION_TYPES = [

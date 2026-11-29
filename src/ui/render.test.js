@@ -37,7 +37,7 @@ describe('renderers smoke', () => {
     expect(html).toContain('Weekly weigh-in');
     expect(html).toContain("Today's training");
     expect(html).toContain('Progress');
-    expect(html).toContain('Open Progress');
+    expect(html).toMatch(/Start cardio|Open Progress/);
     expect(html).not.toContain('Log session');
     expect(html).toContain('Fuel');
     expect(html).toContain('Weekly volume');
@@ -60,7 +60,7 @@ describe('renderers smoke', () => {
     const html = document.getElementById('todayView').innerHTML;
     expect(html).toContain('Week 1');
     expect(html).toContain('/ 3 done this week');
-    expect(html).toContain('6 × (2 min jog');
+    expect(html).toContain('Next: Run-walk · 6 × 2 min jog @ 5.5 mph');
   });
 
   it('renderToday shows fueled card when profile set', () => {
@@ -113,50 +113,77 @@ describe('Progress tab', () => {
   };
   const view = () => document.getElementById('progressView').innerHTML;
 
-  it('shows the Baseline week with the mile test on 2026-11-29', () => {
+  it('shows the Baseline week with the mile test up next on 2026-11-29', () => {
     at(2026, 11, 29);
     renderProgress();
     expect(view()).toContain('Baseline');
-    expect(view()).toContain('1 mile at 3.5% incline');
+    expect(document.getElementById('upNext').textContent).toContain('start 6.0 mph @ 3.5%');
     expect(document.getElementById('progLogBtn')).not.toBeNull();
   });
 
-  it('shows Week 1 with three sessions from 2026-11-30', () => {
+  it('shows Week 1 with three sessions and the first easy one up next, prefilled', () => {
     at(2026, 11, 30);
     renderProgress();
     expect(view()).toContain('Week 1 of 12 · Base');
     expect(document.querySelectorAll('.plan-row')).toHaveLength(3);
+    expect(document.querySelector('.plan-row.active').dataset.slot).toBe('0');
+    expect(document.getElementById('rxSpeed').value).toBe('3.3');
+    expect(document.getElementById('rxIncline').value).toBe('8');
+    expect(document.getElementById('rxMin').value).toBe('25');
+    expect(document.getElementById('upNext').textContent).toContain('First easy session');
   });
 
-  it('log modal saves a session with only minutes + RPE and re-renders', () => {
+  it('saves the prescribed session with one RPE tap, then sets the next one from it', () => {
     at(2026, 11, 30);
     let committed = null;
     ctx.bind(defaultState(), (s) => { committed = s; });
     renderProgress();
-    document.getElementById('progLogBtn').click();
-    expect(document.getElementById('modal').classList.contains('open')).toBe(true);
-    document.getElementById('pgMin').value = '25';
-    document.getElementById('pgRpe').value = '4';
-    document.getElementById('pgSave').click();
+    document.querySelector('.rpe-pick[data-val="4"]').click();
+    document.getElementById('rxSave').click();
 
-    const sessions = ctx.state.progress.sessions;
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0]).toMatchObject({ date: '2026-11-30', type: 'easy', minutes: 25, rpe: 4 });
-    expect(sessions[0].id).toBeTruthy();
-    expect(sessions[0].moodBefore).toBeUndefined();
+    const [saved] = ctx.state.progress.sessions;
+    expect(saved).toMatchObject({
+      date: '2026-11-30', type: 'easy', minutes: 25, rpe: 4, speedMph: 3.3, inclinePct: 8,
+      rx: { speedMph: 3.3, inclinePct: 8, minutes: 25, planWeek: 1 }
+    });
+    expect(saved.moodBefore).toBeUndefined();
     expect(committed).not.toBeNull();
-    expect(document.getElementById('modal').classList.contains('open')).toBe(false);
+    expect(document.getElementById('progFlash').textContent).toContain('Saved ✓ Easy');
     expect(document.querySelector('.plan-row.done')).not.toBeNull();
-    expect(view()).toContain('1 logged');
+    expect(document.querySelector('.plan-row.active').dataset.slot).toBe('1'); // run-walk next
+
+    document.querySelector('[data-slot="2"]').click(); // the second easy day
+    expect(document.getElementById('rxSpeed').value).toBe('3.4');
+    expect(document.getElementById('upNext').textContent).toContain('↑ 3.4 mph @ 8%');
   });
 
-  it('tapping a planned row prefills type, minutes and intervals', () => {
+  it('requires an RPE tap', () => {
+    at(2026, 11, 30);
+    const alerts = [];
+    vi.spyOn(window, 'alert').mockImplementation((m) => alerts.push(m));
+    renderProgress();
+    document.getElementById('rxSave').click();
+    expect(alerts[0]).toContain('RPE');
+    expect(ctx.state.progress.sessions).toHaveLength(0);
+  });
+
+  it('tapping a planned row switches Up next and prefills its reps; steppers adjust', () => {
     at(2026, 11, 30);
     renderProgress();
     document.querySelector('[data-slot="1"]').click();
-    expect(document.querySelector('.type-btn.sel').dataset.type).toBe('runwalk');
-    expect(document.getElementById('pgMin').value).toBe('28');
-    expect(document.getElementById('pgIntPlanned').value).toBe('6');
+    expect(document.getElementById('upNext').textContent).toContain('Run-walk');
+    expect(document.getElementById('rxMin').value).toBe('28');
+    expect(document.getElementById('rxReps').value).toBe('6');
+    expect(document.getElementById('rxSpeed').value).toBe('5.5');
+    document.querySelector('.step-btn[data-for="rxReps"][data-step="-1"]').click();
+    document.querySelector('.step-btn[data-for="rxSpeed"][data-step="0.1"]').click();
+    expect(document.getElementById('rxReps').value).toBe('5');
+    expect(document.getElementById('rxSpeed').value).toBe('5.6');
+    document.querySelector('.rpe-pick[data-val="6"]').click();
+    document.getElementById('rxSave').click();
+    expect(ctx.state.progress.sessions[0]).toMatchObject({
+      type: 'runwalk', speedMph: 5.6, intervalsPlanned: 6, intervalsDone: 5, rx: { intervals: 6, workSec: 120 }
+    });
   });
 
   it('saves moods and rejects a Test without a mile time', () => {
@@ -164,31 +191,47 @@ describe('Progress tab', () => {
     const alerts = [];
     vi.spyOn(window, 'alert').mockImplementation((m) => alerts.push(m));
     renderProgress();
-    document.getElementById('progLogBtn').click();
-    expect(document.querySelector('.type-btn.sel').dataset.type).toBe('test');
-    document.getElementById('pgMin').value = '30';
-    document.getElementById('pgRpe').value = '9';
-    document.querySelector('.mood-num[data-field="moodBefore"][data-val="6"]').click();
-    document.querySelector('.mood-num[data-field="moodAfter"][data-val="8"]').click();
-    document.getElementById('pgSave').click();
+    document.querySelector('.rpe-pick[data-val="9"]').click();
+    document.querySelector('#upNext .mood-num[data-field="moodBefore"][data-val="6"]').click();
+    document.querySelector('#upNext .mood-num[data-field="moodAfter"][data-val="8"]').click();
+    document.getElementById('rxSave').click();
     expect(alerts).toHaveLength(1);
     expect(ctx.state.progress.sessions).toHaveLength(0);
 
-    document.getElementById('pgMile').value = '8:42';
-    document.getElementById('pgSave').click();
-    expect(ctx.state.progress.sessions[0]).toMatchObject({ type: 'test', mileTimeSec: 522, moodBefore: 6, moodAfter: 8 });
+    document.getElementById('rxMile').value = '10:42';
+    document.getElementById('rxSave').click();
+    expect(ctx.state.progress.sessions[0]).toMatchObject({ type: 'test', mileTimeSec: 642, moodBefore: 6, moodAfter: 8, rpe: 9 });
+    expect(view()).toContain('Week done ✓ Week 1 starts Monday.');
   });
 
   it('shows the pain note after saving a painful session', () => {
     at(2026, 11, 30);
     renderProgress();
-    document.getElementById('progLogBtn').click();
-    document.getElementById('pgMin').value = '28';
-    document.getElementById('pgRpe').value = '6';
-    document.getElementById('pgPain').click();
-    document.getElementById('pgSave').click();
+    document.querySelector('.rpe-pick[data-val="5"]').click();
+    document.getElementById('rxPain').click();
+    document.getElementById('rxSave').click();
     expect(ctx.state.progress.sessions[0].pain).toBe(true);
-    expect(document.getElementById('progFlash').textContent).toContain('Walk the jog parts');
+    expect(document.getElementById('progFlash').textContent).toContain('Pain logged');
+  });
+
+  it('off-plan modal still logs a free-form session', () => {
+    at(2026, 11, 30);
+    renderProgress();
+    document.getElementById('progLogBtn').click();
+    expect(document.querySelector('.type-btn.sel').dataset.type).toBe('other');
+    document.getElementById('pgMin').value = '20';
+    document.getElementById('pgRpe').value = '3';
+    document.getElementById('pgSave').click();
+    expect(ctx.state.progress.sessions[0]).toMatchObject({ type: 'other', minutes: 20, rpe: 3 });
+    expect(document.querySelector('.plan-row.done')).toBeNull();
+  });
+
+  it('repeats week 1 when it was mostly skipped', () => {
+    at(2026, 12, 8);
+    ctx.state.progress.sessions.push({ id: 'a', date: '2026-12-01', type: 'easy', minutes: 25, rpe: 4 });
+    renderProgress();
+    expect(view()).toContain('Week 1 of 12');
+    expect(view()).toContain('Repeating week 1');
   });
 
   it('deletes a session after confirm', () => {
