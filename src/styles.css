@@ -219,19 +219,23 @@ header {
 .empty { text-align: center; color: var(--ink-faint); padding: 40px 20px; font-size: 12px; }
 @media (min-width: 640px) { .container { padding: 32px 24px 100px; } }
 
-/* ============ MODE SWITCHER (3-tab) ============ */
+/* ============ MODE SWITCHER (4-tab) ============ */
 .mode-switch {
-  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
   background: var(--panel); padding: 5px; border-radius: 12px;
   margin-bottom: 16px; border: 1px solid var(--line);
 }
 .mode-btn {
-  padding: 12px 8px; border-radius: 8px; border: none; background: transparent;
-  color: var(--ink-dim); font-family: 'Fraunces', serif; font-size: 16px; font-weight: 700;
+  padding: 10px 2px; border-radius: 8px; border: none; background: transparent; min-width: 0;
+  color: var(--ink-dim); font-family: 'Fraunces', serif; font-size: 15px; font-weight: 700;
   letter-spacing: -0.01em; cursor: pointer; transition: all 0.15s;
 }
 .mode-btn.active { background: var(--accent); color: #0b0d0c; }
-.mode-btn .icon { font-size: 11px; font-family: 'JetBrains Mono', monospace; font-weight: 400; text-transform: uppercase; letter-spacing: 0.15em; display: block; margin-top: 2px; opacity: 0.8; }
+.mode-btn .icon { font-size: 9px; font-family: 'JetBrains Mono', monospace; font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; display: block; margin-top: 2px; opacity: 0.8; }
+@media (max-width: 380px) {
+  .mode-btn { font-size: 13px; }
+  .mode-btn .icon { font-size: 8px; letter-spacing: 0.04em; }
+}
 
 /* ============ NUTRITION VIEW ============ */
 .nutri-hero { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 16px; margin-bottom: 16px; position: relative; overflow: hidden; }
@@ -445,3 +449,39 @@ header {
 .guide-intro strong { color: var(--ink); font-weight: 600; }
 .guide-callout { background: linear-gradient(135deg, rgba(212,255,74,0.08), rgba(212,255,74,0.02)); border: 1px solid rgba(212,255,74,0.25); border-radius: 10px; padding: 14px; margin: 14px 0; font-size: 12px; line-height: 1.55; color: var(--ink); }
 .guide-callout .heading { font-family: 'Fraunces', serif; font-weight: 700; color: var(--accent); font-size: 13px; margin-bottom: 4px; }
+
+/* ============ PROGRESS TAB ============ */
+.plan-list { display: grid; gap: 6px; }
+.plan-row {
+  display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 9px 10px; color: var(--ink); font-family: inherit; cursor: pointer; touch-action: manipulation;
+}
+.plan-row.done { opacity: 0.65; }
+.plan-row .plan-check { color: var(--ink-dim); font-size: 13px; line-height: 1.4; width: 14px; flex: none; }
+.plan-row.done .plan-check { color: var(--ok); }
+.plan-row .plan-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.plan-row .plan-type { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+.plan-row .plan-type em { color: var(--ink-dim); font-style: normal; font-weight: 400; }
+.plan-row .plan-target { font-size: 11px; color: var(--ink-dim); line-height: 1.45; }
+.plan-guide { font-size: 10px; color: var(--ink-faint); line-height: 1.5; margin-top: 10px; }
+
+.seg-row { flex-wrap: wrap; }
+.seg-row .mood-btn { flex: 1 0 22%; }
+.mood-btn.mood-num { padding: 9px 0; min-width: 0; }
+.food-form .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pain-btn { width: 100%; }
+
+.prog-session { align-items: center; gap: 8px; }
+.prog-session .data { font-size: 11px; text-align: right; }
+.prog-del {
+  background: transparent; border: 1px solid var(--line); color: var(--ink-dim); border-radius: 6px;
+  width: 24px; height: 24px; margin-left: 6px; font-family: inherit; cursor: pointer; vertical-align: middle;
+}
+.due-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--warn); border: 1px solid rgba(255,193,74,0.35); border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
+
+.weeks-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.weeks-table { width: 100%; border-collapse: collapse; font-size: 11px; white-space: nowrap; }
+.weeks-table th { font-size: 9px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 400; text-align: left; padding: 4px 6px 6px 0; border-bottom: 1px solid var(--line); }
+.weeks-table td { padding: 6px 6px 6px 0; border-bottom: 1px dashed var(--line); }
+.weeks-table .dim { color: var(--ink-dim); }

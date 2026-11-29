@@ -6,6 +6,7 @@ import { shouldImport, readLegacy, legacyToState, markImported } from './storage
 import { openTrain, saveSession } from './ui/train.js';
 import { renderFuel } from './ui/fuel.js';
 import { renderToday } from './ui/today.js';
+import { renderProgress } from './ui/progress.js';
 import { setupModal, openGuide, openHistory } from './ui/modals.js';
 import { renderAuthOverlay, isLocalOnly, clearLocalOnly } from './ui/auth.js';
 import { isConfigured, supabase } from './sync/supabase.js';
@@ -94,18 +95,27 @@ function switchMode(mode) {
   document.getElementById('modeToday').classList.toggle('active', mode === 'today');
   document.getElementById('modeTrain').classList.toggle('active', mode === 'train');
   document.getElementById('modeFuel').classList.toggle('active', mode === 'fuel');
+  document.getElementById('modeProgress').classList.toggle('active', mode === 'progress');
   document.getElementById('todayView').style.display = mode === 'today' ? 'block' : 'none';
   document.getElementById('trainView').style.display = mode === 'train' ? 'block' : 'none';
   document.getElementById('nutriView').style.display = mode === 'fuel' ? 'block' : 'none';
+  document.getElementById('progressView').style.display = mode === 'progress' ? 'block' : 'none';
 
   const saveBtn = document.getElementById('navSave');
   saveBtn.style.display = mode === 'train' ? '' : 'none';
 
-  if (mode === 'today') renderToday({ goTrain: () => switchMode('train'), goFuel: () => switchMode('fuel') });
-  else if (mode === 'train') {
+  if (mode === 'today') {
+    renderToday({
+      goTrain: () => switchMode('train'),
+      goFuel: () => switchMode('fuel'),
+      goProgress: () => switchMode('progress')
+    });
+  } else if (mode === 'train') {
     openTrain();
   } else if (mode === 'fuel') {
     renderFuel({ openHistory });
+  } else if (mode === 'progress') {
+    renderProgress();
   }
   window.scrollTo(0, 0);
 }
@@ -167,7 +177,7 @@ async function boot() {
   }
 
   // Default landing tab: Today.
-  switchMode(state.mode === 'fuel' ? 'fuel' : state.mode === 'train' ? 'train' : 'today');
+  switchMode(['train', 'fuel', 'progress'].includes(state.mode) ? state.mode : 'today');
 }
 
 // Render the sign-in card under the header. Used on cold start when there's no

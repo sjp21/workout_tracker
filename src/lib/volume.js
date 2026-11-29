@@ -1,14 +1,26 @@
 import { PRIMARY_MUSCLE, MUSCLE_GROUPS } from '../data/program.js';
 
+// Local-calendar YYYY-MM-DD for a Date. toISOString() would give the UTC date,
+// which is tomorrow for a US evening.
+export function toDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 // Mon-anchored calendar week. Returns YYYY-MM-DD for the Monday of the week
-// containing `date`. Used to bucket sets into weekly volume.
+// containing `date`. Used to bucket sets into weekly volume. A bare
+// 'YYYY-MM-DD' key is read as local noon — new Date('2026-11-30') would be UTC
+// midnight, i.e. Sunday evening in New York, and land in the previous week.
 export function mondayOf(date) {
-  const d = new Date(date);
+  const d = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Date(date + 'T12:00:00')
+    : new Date(date);
   const day = d.getDay(); // 0=Sun, 1=Mon, ...
   const diff = (day + 6) % 7; // days back to Monday
   d.setDate(d.getDate() - diff);
-  d.setHours(0, 0, 0, 0);
-  return d.toISOString().slice(0, 10);
+  return toDateKey(d);
 }
 
 // Returns { muscle: setCount } for the calendar week of `referenceDate`.

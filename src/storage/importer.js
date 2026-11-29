@@ -4,7 +4,7 @@
 // localStorage key is intentionally NOT deleted — it's the user's last-resort
 // fallback in case the import was wrong somehow.
 
-import { CURRENT_SCHEMA } from './migrations.js';
+import { CURRENT_SCHEMA, defaultCardio, defaultProgress } from './migrations.js';
 
 const LEGACY_KEY = 'hypertrophy-lab-v1';
 const MARKER = 'hypertrophy-lab-imported';
@@ -42,6 +42,8 @@ export function legacyToState(legacy) {
     profile: legacy.profile ?? null,
     foodLog: legacy.foodLog ?? {},
     bodyweight: [],
+    cardio: defaultCardio(),
+    progress: defaultProgress(),
     uiState: { openFoodCategories: ['Protein'] },
     dirty: true,
     lastSyncedAt: null
