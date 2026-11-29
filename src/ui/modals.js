@@ -74,8 +74,14 @@ export function openGuide({ onReconnect } = {}) {
     </div>
     <div class="guide-section">
       <h3><span class="guide-num">6</span>Progress: the 12-week cardio plan</h3>
-      <p>Log every treadmill session on the <strong>Progress</strong> tab, with mood before and after. Tap a planned session to prefill the form. Measure your waist every 2 weeks (the card says "due"). Run the 1-mile test in weeks 0, 6 and 12.</p>
-      <div class="why"><strong>What a flag means:</strong> a number has gone flat — waist, easy pace, mile time, mood or sessions done. Change one thing (food, one session, pace) and keep the plan. Don't start a new one.</div>
+      <p>The <strong>Progress</strong> tab runs cardio like the Train tab runs lifts. <strong>Up next</strong> shows the next planned session with its speed, incline and reps already set from your last session of that type. Run it, then tap how hard it was (RPE), fix anything you changed, and save.</p>
+      <ul>
+        <li>Easy days: under RPE 4, or RPE 5 twice in a row, and they step up 0.1 mph or 1% incline. RPE 7, or pain, and they step back.</li>
+        <li>Intervals: all reps at or under the target RPE and the speed goes up 0.1–0.2 mph. Missed reps or RPE well over target and it drops 0.2.</li>
+        <li>Weeks move on when you finish one (or are one short). Otherwise the week repeats, so the next step never outruns you.</li>
+      </ul>
+      <p>Measure your waist every 2 weeks (the card says "due"). Run the 1-mile test in weeks 0, 6 and 12.</p>
+      <div class="why"><strong>What a flag means:</strong> a number has gone flat — waist, easy-day workload, mile time, mood or sessions done. Change one thing (food, one session, sleep) and keep the plan. Don't start a new one.</div>
     </div>
 
     <h2 style="margin-top: 24px;">Citations</h2>

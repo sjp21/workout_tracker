@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  planWeekFor, plannedFor, planEntryForWeek, sessionsInWeek, matchPlan, weekSummary,
+  plannedFor, planSchedule, scheduleNote, sessionsInWeek, matchPlan, weekSummary,
   allWeeks, flatFlags, parseMileTime, formatMileTime
 } from './progress.js';
 import { PLAN } from '../data/cardioPlan.js';
@@ -25,24 +25,67 @@ describe('plan data', () => {
   });
 });
 
-describe('planWeekFor', () => {
-  it('maps dates to plan weeks', () => {
-    expect(planWeekFor('2026-11-29', START)).toBe(0);
-    expect(planWeekFor('2026-11-30', START)).toBe(1);
-    expect(planWeekFor('2026-12-06', START)).toBe(1);
-    expect(planWeekFor('2026-12-07', START)).toBe(2);
-    expect(planWeekFor('2027-02-21', START)).toBe(12);
-    expect(planWeekFor('2027-02-22', START)).toBe(13);
+// Every required session of plan weeks 1..n, one per weekday from START.
+const fullWeeks = (n) => {
+  const out = [];
+  for (let w = 1; w <= n; w++) {
+    const monday = new Date(Date.UTC(2026, 10, 30 + 7 * (w - 1)));
+    plannedFor(w).sessions.filter((x) => !x.optional).forEach((x, i) => {
+      const d = new Date(monday);
+      d.setUTCDate(d.getUTCDate() + i);
+      out.push(s(d.toISOString().slice(0, 10), x.type));
+    });
+  }
+  return out;
+};
+
+describe('planSchedule', () => {
+  const at = (p, week, today = week) => planSchedule(p, today).get(week);
+
+  it('the week before the start is baseline; week 1 starts on the start date', () => {
+    expect(at(prog(), '2026-11-23')).toEqual({ planWeek: 0, reason: { kind: 'baseline' } });
+    expect(at(prog(), '2026-11-30').planWeek).toBe(1);
+    expect(planSchedule(prog(), '2026-11-29').get('2026-11-16')).toBeUndefined();
   });
 
-  it('accepts a Date in local time', () => {
-    expect(planWeekFor(new Date(2026, 10, 30, 23, 30), START)).toBe(1);
+  it('advances when a week is finished, or one short', () => {
+    const p = prog([s('2026-11-30', 'easy'), s('2026-12-02', 'runwalk')]); // 2/3
+    expect(at(p, '2026-12-07')).toEqual({ planWeek: 2, reason: { kind: 'advance', from: 1, done: 2, planned: 3 } });
   });
 
-  it('only gives the week right before the start the baseline plan', () => {
-    expect(planEntryForWeek('2026-11-23', START).phase).toBe('Baseline');
-    expect(planEntryForWeek('2026-11-16', START)).toBeNull();
-    expect(planEntryForWeek('2026-11-30', START).week).toBe(1);
+  it('repeats a week that was 2+ short', () => {
+    const p = prog([s('2026-11-30', 'easy')]);
+    expect(at(p, '2026-12-07')).toEqual({ planWeek: 1, reason: { kind: 'repeat', from: 1, done: 1, planned: 3 } });
+  });
+
+  it('follows completion, not the calendar', () => {
+    const p = prog([...fullWeeks(2), s('2026-12-21', 'easy')]); // week 3 done only partly, in the 4th calendar week
+    expect(at(p, '2026-12-14').planWeek).toBe(3);
+    expect(at(p, '2026-12-21').planWeek).toBe(3);
+    expect(at(p, '2026-12-28').planWeek).toBe(3);
+  });
+
+  it('steps back one week after two empty weeks in a row', () => {
+    const p = prog(fullWeeks(3)); // nothing logged weeks of 12-21 and 12-28
+    expect(at(p, '2026-12-21').planWeek).toBe(4);
+    expect(at(p, '2026-12-28').planWeek).toBe(4);
+    expect(at(p, '2027-01-04')).toEqual({ planWeek: 3, reason: { kind: 'back', from: 4 } });
+  });
+
+  it('never steps back below week 1', () => {
+    expect(at(prog(), '2027-01-04', '2027-01-04').planWeek).toBe(1);
+  });
+
+  it('marks the plan complete after week 12', () => {
+    const p = prog(fullWeeks(12));
+    const sched = planSchedule(p, '2027-02-22');
+    expect(sched.get('2027-02-22')).toMatchObject({ planWeek: 13, reason: { kind: 'complete' } });
+  });
+
+  it('explains the week in one line', () => {
+    expect(scheduleNote({ kind: 'advance', from: 2, done: 3, planned: 3 }).text).toMatch(/^↑ On to week 3/);
+    expect(scheduleNote({ kind: 'repeat', from: 2, done: 1, planned: 3 }).text).toContain('moves on at 2/3');
+    expect(scheduleNote({ kind: 'start' })).toBeNull();
   });
 });
 
@@ -115,7 +158,7 @@ describe('weekSummary', () => {
   });
 
   it('counts an optional session separately from planned', () => {
-    const p = prog([s('2027-01-26', 'short')]);
+    const p = prog([...fullWeeks(8), s('2027-01-26', 'short')]);
     const w = weekSummary(p, [], '2027-01-25'); // plan week 9
     expect(w.planWeek).toBe(9);
     expect(w.planned).toBe(3);
